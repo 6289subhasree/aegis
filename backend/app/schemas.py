@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Tier = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]
 
@@ -9,9 +9,23 @@ Tier = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]
 class ReportIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     channel: Literal["text", "sms", "voice", "lora"] = "text"
-    language: str | None = None
+    language: str | None = Field(default=None, max_length=8)
     lat: float | None = Field(default=None, ge=-90, le=90)
     lon: float | None = Field(default=None, ge=-180, le=180)
+
+    @field_validator("text")
+    @classmethod
+    def _strip_and_require_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Report text must not be blank")
+        return cleaned
+
+    @model_validator(mode="after")
+    def _validate_coord_pair(self) -> "ReportIn":
+        if (self.lat is None) != (self.lon is None):
+            raise ValueError("Both lat and lon must be provided together")
+        return self
 
 
 class PacketIn(BaseModel):
