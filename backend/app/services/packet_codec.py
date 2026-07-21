@@ -92,6 +92,8 @@ def _decode_geocell(b: bytes) -> tuple[float, float]:
 
 def encode_packet(p: PacketReport) -> bytes:
     """Encode a PacketReport into exactly 20 bytes with CRC-16."""
+    if p.version not in (0, 1):
+        raise ValueError(f"Packet version must be 0 or 1 (1 bit), got {p.version}")
     if p.hop_count < 0 or p.hop_count > 7:
         raise ValueError(f"Hop count must be 0..7 (3 bits), got {p.hop_count}")
     if p.language not in LANG_TO_ID:
@@ -197,5 +199,5 @@ def packet_to_base64_sms(packet: bytes) -> str:
 def packet_from_base64_sms(sms_text: str) -> PacketReport:
     """Decode a 28-character Base64 SMS into a PacketReport."""
     clean_text = sms_text.strip()
-    raw = base64.b64decode(clean_text)
+    raw = base64.b64decode(clean_text, validate=True)
     return decode_packet(raw)
