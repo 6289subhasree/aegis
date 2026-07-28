@@ -1,10 +1,12 @@
+from datetime import timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Incident, OverrideLog
-from ..schemas import IncidentDetail, IncidentOut, OverrideIn, StatusIn
+from ..schemas import IncidentDetail, IncidentOut, OverrideIn, StatusIn, Tier
 from .serializers import TIER_RANK, effective_tier, incident_detail, incident_out
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
@@ -17,19 +19,29 @@ def _get(db: Session, incident_id: int) -> Incident:
     return inc
 
 
+def _utc_timestamp(dt) -> float:
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()
+
+
 @router.get("", response_model=list[IncidentOut])
 def ranked_queue(
     include_resolved: bool = False,
+    status: str | None = Query(default=None, pattern="^(open|dispatched|resolved)$"),
+    tier: Tier | None = None,
     limit: int = Query(default=100, ge=1, le=500),
     db: Session = Depends(get_db),
 ):
     """The prioritised queue: severity first, then score, then most recent. Not arrival order."""
     stmt = select(Incident)
-    if not include_resolved:
+    if status is not None:
+        stmt = stmt.where(Incident.status == status)
+    elif not include_resolved:
         stmt = stmt.where(Incident.status != "resolved")
     incidents = list(db.scalars(stmt))
+    if tier is not None:
+        incidents = [i for i in incidents if effective_tier(i) == tier]
     incidents.sort(
-        key=lambda i: (TIER_RANK[effective_tier(i)], i.score, i.updated_at.timestamp()),
+        key=lambda i: (TIER_RANK[effective_tier(i)], i.score, _utc_timestamp(i.updated_at)),
         reverse=True,
     )
     return [incident_out(i) for i in incidents[:limit]]
