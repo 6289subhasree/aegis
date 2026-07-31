@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Incident, OverrideLog
-from ..schemas import IncidentDetail, IncidentOut, OverrideIn, StatusIn, Tier
+from ..schemas import IncidentDetail, IncidentOut, OverrideIn, OverrideLogOut, StatusIn, Tier
 from .serializers import TIER_RANK, effective_tier, incident_detail, incident_out
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
@@ -45,6 +45,19 @@ def ranked_queue(
         reverse=True,
     )
     return [incident_out(i) for i in incidents[:limit]]
+
+
+@router.get("/overrides", response_model=list[OverrideLogOut])
+def list_overrides(
+    incident_id: int | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    db: Session = Depends(get_db),
+):
+    """Return logged responder overrides for audit and weight recalibration."""
+    stmt = select(OverrideLog).order_by(OverrideLog.created_at.desc(), OverrideLog.id.desc())
+    if incident_id is not None:
+        stmt = stmt.where(OverrideLog.incident_id == incident_id)
+    return [OverrideLogOut.model_validate(row) for row in db.scalars(stmt.limit(limit))]
 
 
 @router.get("/{incident_id}", response_model=IncidentDetail)

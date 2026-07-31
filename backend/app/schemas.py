@@ -101,3 +101,14 @@ class VoiceIngestResult(IngestResult):
     transcript: str  # in the spoken language
     english: str
     language: str
+
+
+class OverrideLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    incident_id: int
+    from_tier: Tier
+    to_tier: Tier
+    note: str
+    created_at: datetime
