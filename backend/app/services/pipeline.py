@@ -12,6 +12,7 @@ from .packet_codec import PacketReport
 from .translate import get_translator
 
 LOW_CONFIDENCE_LIFE = 0.0  # reports with no recognised signal at all are flagged for call-back
+TYPE_PRIORITY = {"other": 0, "supplies": 1, "flood": 2, "infrastructure": 3, "collapse": 3, "medical": 4, "rescue": 5}
 
 
 def _upsert_and_score(
@@ -55,8 +56,8 @@ def _upsert_and_score(
         incident.people_estimate = max(incident.people_estimate, people)
         if incident.lat is None and lat is not None:
             incident.lat, incident.lon = lat, lon
-        if incident_type == "rescue":
-            incident.incident_type = "rescue"
+        if TYPE_PRIORITY.get(incident_type, 0) > TYPE_PRIORITY.get(incident.incident_type, 0):
+            incident.incident_type = incident_type
 
     # factors take the strongest evidence seen across all reports in the cluster
     incident.f_life = max(incident.f_life, life)
