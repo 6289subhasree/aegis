@@ -145,6 +145,12 @@ Settings are read from environment variables or `backend/.env` (see `backend/app
 | `DEDUP_SIMILARITY` | `0.45` | Minimum cosine similarity to merge reports |
 | `DEDUP_RADIUS_KM` | `2.0` | Maximum spatial radius (km) to merge reports |
 | `DEDUP_WINDOW_HOURS` | `6.0` | Maximum time window (hours) to merge reports |
+| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed frontend origins |
+
+Useful query endpoints:
+- `GET /incidents?status=open&tier=CRITICAL` — filter the ranked queue by workflow status or effective tier.
+- `GET /incidents/overrides` — inspect responder override logs for calibration.
+- `GET /health/ready` — verify database readiness.
 
 ---
 
