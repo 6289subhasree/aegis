@@ -23,6 +23,8 @@ class Embedder(Protocol):
 
 
 class HashingEmbedder:
+    """Offline L2-normalised hashing embedder using words and padded char trigrams."""
+
     def embed(self, text: str) -> list[float]:
         vec = np.zeros(DIM, dtype=float)
         words = [w for w in _WORD.findall(text.lower()) if w not in _STOP]
@@ -38,6 +40,7 @@ class HashingEmbedder:
 
 
 class SBertEmbedder:
+    """Sentence-BERT adapter; requires optional `requirements-ml.txt` dependencies."""
     def __init__(self, model_name: str = "paraphrase-multilingual-MiniLM-L12-v2"):
         try:
             from sentence_transformers import SentenceTransformer
