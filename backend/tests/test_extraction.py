@@ -28,3 +28,23 @@ def test_people_counts():
     assert extract_people("three children are missing") == 3
     assert extract_people("2 families stranded") == 8
     assert extract_people("water everywhere") == 0
+
+
+def test_medical_and_supplies_classification():
+    med = extract("Two people are injured and bleeding, need an ambulance")
+    assert med.incident_type == "medical"
+    assert med.people == 2
+    assert med.life >= 0.9
+
+    sup = extract("No clean food or shelter available in the camp")
+    assert sup.incident_type == "supplies"
+    assert sup.urgency > 0.0
+
+
+def test_unrecognised_text_defaults_to_other():
+    e = extract("Checking status update from sector four")
+    assert e.incident_type == "other"
+    assert e.people == 0
+    assert e.life == 0.0
+    assert e.urgency == 0.0
+    assert e.isolation == 0.0
