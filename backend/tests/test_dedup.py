@@ -65,3 +65,12 @@ def test_centroid_running_mean():
     assert update_centroid(None, 0, [1.0, 0.0]) == [1.0, 0.0]
     assert update_centroid([1.0, 0.0], 1, [0.0, 1.0]) == [0.5, 0.5]
     assert cosine([1, 0], [0, 1]) == 0.0
+
+
+def test_cosine_with_zero_vector_is_zero():
+    assert cosine([0.0, 0.0], [1.0, 2.0]) == 0.0
+    assert cosine([0.0, 0.0], [0.0, 0.0]) == 0.0
+
+
+def test_haversine_identical_coordinates_is_zero():
+    assert haversine_km(22.5726, 88.3639, 22.5726, 88.3639) == 0.0
