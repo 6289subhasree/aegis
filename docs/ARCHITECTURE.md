@@ -71,14 +71,16 @@ Reports without a location fall back to semantic and temporal matching only.
 
 The physical and mesh relays transmit compact 20-byte binary telemetry frames to guarantee delivery over single SF9 packets and 28-character Base64 SMS:
 
+Matches the packed big-endian struct (`>BBB6sIIB` + `>H`) implemented in `backend/app/services/packet_codec.py`:
+
 | Byte Offset | Field Name | Description & Encoding |
 |---|---|---|
-| `0..1` | Header & Version | Magic identifier `0xAE`, 4-bit protocol version, 4-bit report source |
-| `2..5` | Node Identifier | 32-bit unsigned unique transmitter ID |
-| `6..9` | Latitude | 32-bit signed fixed-point integer (`deg × 1e6`) |
-| `10..13` | Longitude | 32-bit signed fixed-point integer (`deg × 1e6`) |
-| `14` | Incident & Urgency | 4-bit incident classification code, 4-bit priority indicator |
-| `15` | People & Isolation | 6-bit people affected count, 2-bit isolation status |
-| `16..17` | Sequence & Timestamp | 16-bit relative minute timestamp offset from disaster epoch |
-| `18..19` | CRC-16 Checksum | CRC-16-CCITT polynomial error detection across bytes 0..17 |
+| `0` | Header (`ver·chan·lang`) | 1-bit version, 2-bit channel (`voice`/`sms`/`app`/`lora`), 5-bit language ID |
+| `1` | Incident Type | 8-bit ID (`other`, `flood`, `collapse`, `rescue`, `medical`, `supplies`) |
+| `2` | People Affected | 8-bit unsigned count clamped to `0..255` |
+| `3..8` | Geo-cell | 6 bytes: 24-bit unsigned latitude (`[-90, 90]`) + 24-bit unsigned longitude (`[-180, 180]`) |
+| `9..12` | Timestamp | 32-bit unsigned Unix epoch seconds |
+| `13..16` | Node Identifier | 32-bit unsigned transmitter/relay ID |
+| `17` | Flags & Hop Count | Bit 0 = `L` (life threat), Bit 1 = `U` (urgency), Bit 2 = `A` (isolation), Bits 3–4 reserved, Bits 5–7 = hop count (`0..7`) |
+| `18..19` | CRC-16 Checksum | CRC-16-CCITT (poly `0x1021`, init `0xFFFF`) over bytes `0..17` |
 
