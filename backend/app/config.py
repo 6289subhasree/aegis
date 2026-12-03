@@ -1,3 +1,5 @@
+"""Application settings loaded from environment variables or a local `.env` file."""
+
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
