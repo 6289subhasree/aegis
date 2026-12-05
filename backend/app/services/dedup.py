@@ -16,6 +16,7 @@ from ..models import Incident
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance in kilometres between two WGS-84 coordinates."""
     r = 6371.0088
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dphi = p2 - p1
@@ -25,6 +26,7 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def cosine(a: list[float], b: list[float]) -> float:
+    """Cosine similarity in [-1, 1]; returns 0.0 if either vector is zero."""
     va, vb = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
     na, nb = np.linalg.norm(va), np.linalg.norm(vb)
     if na == 0 or nb == 0:
