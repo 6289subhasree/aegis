@@ -37,6 +37,7 @@ def ranked_queue(
 
 @router.get("/{incident_id}", response_model=IncidentDetail)
 def get_incident(incident_id: int, db: Session = Depends(get_db)):
+    """Return full incident detail including factor breakdown and linked reports."""
     return incident_detail(_get(db, incident_id))
 
 
@@ -61,6 +62,7 @@ def override_tier(incident_id: int, body: OverrideIn, db: Session = Depends(get_
 
 @router.delete("/{incident_id}/override", response_model=IncidentOut)
 def clear_override(incident_id: int, db: Session = Depends(get_db)):
+    """Remove a manual responder override so the AI tier takes effect again."""
     inc = _get(db, incident_id)
     inc.override_tier = None
     inc.override_note = None
@@ -71,6 +73,7 @@ def clear_override(incident_id: int, db: Session = Depends(get_db)):
 
 @router.post("/{incident_id}/status", response_model=IncidentOut)
 def set_status(incident_id: int, body: StatusIn, db: Session = Depends(get_db)):
+    """Update the workflow status of an incident (e.g. open, dispatched, resolved)."""
     inc = _get(db, incident_id)
     inc.status = body.status
     db.commit()
