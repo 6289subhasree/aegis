@@ -64,6 +64,7 @@ class Extracted:
 
 
 def _score(patterns: list[tuple[str, float]], text: str, cap: float = 1.0) -> float:
+    """Combine regex weights: strongest positive hit dominates, extra hits add +0.1 each."""
     hits = [w for pat, w in patterns if re.search(pat, text)]
     pos = sorted((h for h in hits if h > 0), reverse=True)
     neg = sum(h for h in hits if h < 0)
@@ -75,6 +76,7 @@ def _score(patterns: list[tuple[str, float]], text: str, cap: float = 1.0) -> fl
 
 
 def extract_people(text: str) -> int:
+    """Extract the highest mentioned headcount; multiplies 'family/families' by 4."""
     total = 0
     for m in _NUM.finditer(text):
         n = int(m.group(1))
@@ -90,6 +92,7 @@ def extract_people(text: str) -> int:
 
 
 def classify_type(text: str) -> str:
+    """Return the first matching incident category from TYPE_PATTERNS, or 'other'."""
     for name, pat in TYPE_PATTERNS:
         if re.search(pat, text):
             return name
