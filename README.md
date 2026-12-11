@@ -131,6 +131,23 @@ Spins up both the backend API service and the frontend dashboard in interconnect
 
 ---
 
+## Configuration
+
+Settings are read from environment variables or `backend/.env` (see `backend/app/config.py`):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///./aegis.db` | SQLAlchemy database URL |
+| `DEMO_MODE` | `true` | Enables `/demo/load` and `/demo/reset` endpoints |
+| `EMBEDDER` | `builtin` | `builtin` hashing embedder or `sbert` (Sentence-BERT) |
+| `STT_BACKEND` | `none` | `none` or `whisper` (local `faster-whisper`) |
+| `WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, or `medium` |
+| `DEDUP_SIMILARITY` | `0.45` | Minimum cosine similarity to merge reports |
+| `DEDUP_RADIUS_KM` | `2.0` | Maximum spatial radius (km) to merge reports |
+| `DEDUP_WINDOW_HOURS` | `6.0` | Maximum time window (hours) to merge reports |
+
+---
+
 ## Reproducing Poster Simulations
 
 ### Network Resilience & Duty-Cycle (Section 07)
