@@ -82,3 +82,14 @@ def test_escalation_reason_is_reported():
     f3 = Factors(life=0.5, urgency=0.5)
     s3, t3 = score_incident(f3)
     assert escalation_reason(f3, s3, t3) is None
+
+
+def test_people_and_verification_negative_inputs():
+    assert people_factor(-5) == 0.0
+    assert verification_factor(0) == 0.0
+    assert verification_factor(-2) == 0.0
+
+
+def test_compute_score_clamps_to_unit_interval():
+    assert compute_score(Factors(life=2.0, urgency=2.0, people=2.0, verification=2.0, isolation=2.0)) == 100.0
+    assert compute_score(Factors(life=-1.0, urgency=-1.0)) == 0.0
