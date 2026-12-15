@@ -122,3 +122,18 @@ def test_hop_count_and_language_validation():
     # Unknown channel
     with pytest.raises(ValueError, match="Unsupported channel"):
         encode_packet(PacketReport(channel="satellite_mesh"))
+
+
+def test_invalid_packet_length_rejected():
+    with pytest.raises(ValueError, match="20 bytes"):
+        decode_packet(b"\x00" * 19)
+    with pytest.raises(ValueError, match="20 bytes"):
+        packet_to_base64_sms(b"\x00" * 21)
+
+
+def test_base64_sms_strips_whitespace():
+    raw = encode_packet(PacketReport(node_id=77, people=3))
+    sms = f"  {packet_to_base64_sms(raw)}\n"
+    decoded = packet_from_base64_sms(sms)
+    assert decoded.node_id == 77
+    assert decoded.people == 3
