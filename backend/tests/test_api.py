@@ -63,3 +63,17 @@ def test_validation(client):
 def test_voice_without_stt_backend_is_501(client):
     r = client.post("/reports/voice", files={"audio": ("a.wav", b"RIFF", "audio/wav")})
     assert r.status_code == 501
+
+
+def test_invalid_packet_returns_error(client):
+    assert client.post("/reports/packet", json={"packet_base64": "AAAA"}).status_code == 422
+    assert client.post("/reports/packet", json={"packet_base64": "A" * 28}).status_code == 400
+
+
+def test_incident_detail_includes_reports_and_factors(client):
+    inc = post(client, "Five people trapped on the rooftop").json()["incident"]
+    detail = client.get(f"/incidents/{inc['id']}")
+    assert detail.status_code == 200
+    body = detail.json()
+    assert len(body["reports"]) == 1
+    assert "life" in body["factors"]
