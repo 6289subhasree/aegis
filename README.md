@@ -82,23 +82,68 @@ byte 0: ver (1 bit) · chan (2 bits) · lang (5 bits)
 aegis/
 ├── backend/
 │   ├── app/
-│   │   ├── api/             # REST endpoints (reports, packets, incidents, demo)
+│   │   ├── api/                 # REST routers (reports, incidents, demo, serializers)
 │   │   ├── services/
-│   │   │   ├── packet_codec.py # 20-byte LoRa/SMS codec + CRC-16 CCITT
-│   │   │   ├── scoring.py      # Severity scoring formula & escalation rules
-│   │   │   ├── dedup.py        # Spatio-temporal and semantic clustering
-│   │   │   ├── extraction.py   # Information and entity extraction
-│   │   │   ├── pipeline.py     # End-to-end report and packet pipeline
-│   │   │   └── stt.py          # Whisper speech-to-text integration
-│   │   ├── demo.py          # 6-packet demo & flood scenarios
-│   │   └── main.py          # FastAPI application entrypoint
-│   └── tests/               # Automated unit and alignment tests
-├── frontend/                # React (Vite) Authority Dashboard
+│   │   │   ├── packet_codec.py  # 20-byte LoRa/SMS codec + CRC-16 CCITT
+│   │   │   ├── scoring.py       # Severity scoring formula & escalation rules
+│   │   │   ├── dedup.py         # Spatio-temporal and semantic clustering
+│   │   │   ├── extraction.py    # Rule-based incident & signal extraction
+│   │   │   ├── embeddings.py    # Builtin hashing embedder + Sentence-BERT adapter
+│   │   │   ├── translate.py     # Passthrough + IndicTrans2 adapter interface
+│   │   │   ├── pipeline.py      # End-to-end report and packet pipeline
+│   │   │   └── stt.py           # Local faster-whisper speech-to-text adapter
+│   │   ├── config.py            # Pydantic settings loaded from env / .env
+│   │   ├── db.py                # SQLAlchemy engine and session lifecycle
+│   │   ├── models.py            # Incident, Report, and OverrideLog ORM models
+│   │   ├── schemas.py           # Request/response Pydantic schemas
+│   │   ├── demo.py              # 6-packet, 4-tier, and flood demo scenarios
+│   │   └── main.py              # FastAPI entrypoint, CORS, and health probes
+│   └── tests/                   # Automated unit, API, voice, and alignment tests
+├── frontend/                    # React (Vite) Authority Dashboard + Leaflet map
 ├── simulations/
-│   ├── network_resilience.py # LoRa mesh Monte Carlo simulation (Poster Section 07)
-│   └── surge_queue.py        # Discrete-event surge queue simulation (Poster Section 12)
-└── docs/                    # Architecture and regulatory documentation
+│   ├── network_resilience.py    # LoRa mesh Monte Carlo simulation (Poster Section 07)
+│   └── surge_queue.py           # Discrete-event surge queue simulation (Poster Section 12)
+└── docs/                        # Architecture and roadmap documentation
 ```
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Ingest["Inclusive Access Layer"]
+        V["Voice / IVR (Audio)"]
+        P["LoRa / SMS (20-Byte Packet)"]
+        T["App / SMS / Text"]
+    end
+
+    subgraph Pipeline["Offline-First AI Triage Pipeline"]
+        STT["Speech-to-Text<br/>(faster-whisper)"]
+        CODEC["Packet Codec<br/>(CRC-16 + Geo-cell)"]
+        TR["Translator<br/>(Passthrough / IndicTrans2)"]
+        EX["Signal Extractor<br/>(Type, People, L/U/A)"]
+        DEDUP["Cluster & Dedup<br/>(Cosine + Haversine + Window)"]
+        SCORE["Severity Scorer<br/>(S = 100·Σwᵢfᵢ + Rules)"]
+    end
+
+    subgraph Ops["Authority Operations"]
+        DB[("SQLite / Postgres")]
+        API["FastAPI Queue & API"]
+        UI["React Dashboard & Map"]
+        OVR["Human Override Log<br/>(Calibration Audit)"]
+    end
+
+    V --> STT --> TR
+    T --> TR
+    P --> CODEC --> DEDUP
+    TR --> EX --> DEDUP
+    DEDUP --> SCORE --> DB --> API --> UI
+    UI -->|Override Tier / Status| API
+    API --> OVR
+```
+
+For design rationale, packet byte offsets, and subsystem boundaries, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ---
 
@@ -110,9 +155,13 @@ cd backend
 python -m venv .venv
 # On Windows: .venv\Scripts\activate | On Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
-pytest tests/test_packet_codec.py tests/test_poster_alignment.py tests/test_scoring.py
+# Optional offline AI backends:
+# pip install -r requirements-voice.txt   # faster-whisper for STT_BACKEND=whisper
+# pip install -r requirements-ml.txt      # sentence-transformers for EMBEDDER=sbert
+pytest -q
 uvicorn app.main:app --reload
 ```
+Interactive OpenAPI docs are available at [http://localhost:8000/docs](http://localhost:8000/docs).
 
 ### 2. Frontend Authority Dashboard
 ```bash
@@ -125,32 +174,66 @@ Click **"Load 6-Packet LoRa Demo"** to see out-of-order radio packets automatica
 
 ### 3. Full-Stack with Docker Compose
 ```bash
+cp .env.example .env   # On Windows PowerShell: Copy-Item .env.example .env
 docker-compose up --build
 ```
-Spins up both the backend API service and the frontend dashboard in interconnected local containers.
+Spins up PostgreSQL (`db`), the FastAPI backend (`localhost:8000`), and the React dashboard (`localhost:5173`).
 
 ---
 
 ## Configuration
 
-Settings are read from environment variables or `backend/.env` (see `backend/app/config.py`):
+Settings are read from environment variables or `.env` (see [`.env.example`](.env.example) and `backend/app/config.py`):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///./aegis.db` | SQLAlchemy database URL |
-| `DEMO_MODE` | `true` | Enables `/demo/load` and `/demo/reset` endpoints |
-| `EMBEDDER` | `builtin` | `builtin` hashing embedder or `sbert` (Sentence-BERT) |
+| `DATABASE_URL` | `sqlite:///./aegis.db` | SQLAlchemy database URL (`postgresql+psycopg://...` in Docker Compose) |
+| `DEMO_MODE` | `true` | Enables `/demo/*` scenario endpoints (set `false` in production) |
+| `EMBEDDER` | `builtin` | `builtin` (offline hashing embedder) or `sbert` (Sentence-BERT) |
 | `STT_BACKEND` | `none` | `none` or `whisper` (local `faster-whisper`) |
 | `WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, or `medium` |
-| `DEDUP_SIMILARITY` | `0.45` | Minimum cosine similarity to merge reports |
+| `WHISPER_DEVICE` | `cpu` | Inference device for Whisper (`cpu` or `cuda`) |
+| `TRANSLATOR` | `passthrough` | `passthrough` or `indictrans2` (roadmap adapter) |
+| `DEDUP_SIMILARITY` | `0.45` | Minimum cosine similarity to merge reports (`~0.75` for `sbert`) |
 | `DEDUP_RADIUS_KM` | `2.0` | Maximum spatial radius (km) to merge reports |
 | `DEDUP_WINDOW_HOURS` | `6.0` | Maximum time window (hours) to merge reports |
+| `TIER_CRITICAL` | `80.0` | Score threshold for `CRITICAL` tier |
+| `TIER_HIGH` | `60.0` | Score threshold for `HIGH` tier |
+| `TIER_MEDIUM` | `30.0` | Score threshold for `MEDIUM` tier |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed frontend origins |
 
-Useful query endpoints:
-- `GET /incidents?status=open&tier=CRITICAL` — filter the ranked queue by workflow status or effective tier.
-- `GET /incidents/overrides` — inspect responder override logs for calibration.
-- `GET /health/ready` — verify database readiness.
+---
+
+## API Reference & Usage
+
+### Health & Readiness
+- `GET /health` — Liveness probe (`{"status": "ok"}`).
+- `GET /health/ready` — Database readiness probe (`SELECT 1`).
+
+### Report Ingestion
+- `POST /reports` — Submit a text, SMS, or LoRa text report (`channel`: `text` | `sms` | `voice` | `lora`).
+- `POST /reports/packet` — Ingest a 28-character Base64-encoded 20-byte LoRa/SMS packet (verifies CRC-16).
+- `POST /reports/voice` — Multipart audio upload (max 10 MB) transcribed locally via Whisper when `STT_BACKEND=whisper`.
+
+```bash
+curl -X POST http://localhost:8000/reports \
+  -H "Content-Type: application/json" \
+  -d '{"text": "5 people trapped on rooftop in rising floodwater", "channel": "sms", "lat": 22.31, "lon": 87.92}'
+```
+
+### Incident Queue & Human-in-the-Loop Overrides
+- `GET /incidents` — Ranked queue sorted by `effective_tier`, `score`, and `updated_at`. Supports `include_resolved`, `status` (`open` | `dispatched` | `resolved`), `tier` (`CRITICAL` | `HIGH` | `MEDIUM` | `LOW`), and `limit` (`1..500`).
+- `GET /incidents/{incident_id}` — Full incident detail including factor breakdown, escalation reason, and linked reports.
+- `POST /incidents/{incident_id}/override` — Apply a manual responder tier override (`{"tier": "CRITICAL", "note": "..."}`) and append to `override_logs`.
+- `DELETE /incidents/{incident_id}/override` — Clear a manual override and restore the AI-computed tier.
+- `POST /incidents/{incident_id}/status` — Update workflow status (`open` | `dispatched` | `resolved`).
+- `GET /incidents/overrides` — Query logged responder overrides (optional `incident_id` and `limit` filters) for audit and weight calibration.
+
+### Demo Scenarios (`DEMO_MODE=true`)
+- `POST /demo/load` — Load the 10-report illustrative flood scenario.
+- `POST /demo/load-packets` — Load the 6-packet out-of-order LoRa/SMS demo.
+- `POST /demo/load-poster-tiers` — Load the 4-tier poster calibration benchmark (scores `91`, `72`, `38`, `15`).
+- `POST /demo/reset` — Clear all reports, incidents, and override logs.
 
 ---
 
