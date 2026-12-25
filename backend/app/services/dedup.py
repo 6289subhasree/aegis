@@ -7,6 +7,7 @@ A new report joins an existing incident only when all three hold:
 """
 
 import math
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -25,7 +26,7 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * r * math.asin(min(1.0, math.sqrt(max(0.0, a))))
 
 
-def cosine(a: list[float], b: list[float]) -> float:
+def cosine(a: Sequence[float], b: Sequence[float]) -> float:
     """Cosine similarity in [-1, 1]; returns 0.0 if either vector is zero."""
     va, vb = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
     na, nb = np.linalg.norm(va), np.linalg.norm(vb)
@@ -35,12 +36,13 @@ def cosine(a: list[float], b: list[float]) -> float:
 
 
 def _aware(dt: datetime) -> datetime:
+    """Normalize naive datetimes (e.g. SQLite timestamps) as UTC."""
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 def find_matching_incident(
-    candidates: list[Incident],
-    embedding: list[float],
+    candidates: Sequence[Incident],
+    embedding: Sequence[float],
     lat: float | None,
     lon: float | None,
     now: datetime | None = None,
@@ -68,7 +70,9 @@ def find_matching_incident(
     return best[1] if best else None
 
 
-def update_centroid(centroid: list[float] | None, n_existing: int, new: list[float]) -> list[float]:
+def update_centroid(
+    centroid: Sequence[float] | None, n_existing: int, new: Sequence[float]
+) -> list[float]:
     """Running mean of report embeddings."""
     if centroid is None or n_existing <= 0:
         return list(new)

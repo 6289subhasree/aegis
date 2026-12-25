@@ -24,20 +24,66 @@ flowchart LR
 
 ## Code map
 
-| Stage | Module |
+| Stage / Concern | Module |
 |---|---|
-| Ingest | `backend/app/api/reports.py` |
-| Speech-to-text | `backend/app/services/stt.py` |
-| Translation | `backend/app/services/translate.py` |
-| Extraction | `backend/app/services/extraction.py` |
-| Embeddings | `backend/app/services/embeddings.py` |
-| Duplicate detection | `backend/app/services/dedup.py` |
-| Scoring | `backend/app/services/scoring.py` |
-| Orchestration | `backend/app/services/pipeline.py` |
-| Ranked queue, override, status | `backend/app/api/incidents.py` |
-| LoRa Packet Codec | `backend/app/services/packet_codec.py` |
-| Simulation & Demo Scenarios | `backend/app/demo.py` |
-| Dashboard | `frontend/src/App.jsx` |
+| App entry & health probes | `backend/app/main.py` |
+| Configuration & env settings | `backend/app/config.py` |
+| Database engine & session setup | `backend/app/db.py` |
+| ORM models (`Incident`, `Report`, `OverrideLog`) | `backend/app/models.py` |
+| API schemas & domain literals | `backend/app/schemas.py` |
+| Ingest endpoints (`/reports`, `/reports/voice`, `/reports/packet`) | `backend/app/api/reports.py` |
+| Queue, override & status endpoints (`/incidents`) | `backend/app/api/incidents.py` |
+| Demo endpoints (`/demo`) | `backend/app/api/demo.py` |
+| Response serializers & tier ranking | `backend/app/api/serializers.py` |
+| Speech-to-text (`SpeechToText` protocol) | `backend/app/services/stt.py` |
+| Translation (`Translator` protocol) | `backend/app/services/translate.py` |
+| Signal & headcount extraction | `backend/app/services/extraction.py` |
+| Embeddings (`Embedder` protocol) | `backend/app/services/embeddings.py` |
+| Duplicate detection & centroid merge | `backend/app/services/dedup.py` |
+| Severity scoring & escalation rules | `backend/app/services/scoring.py` |
+| Pipeline orchestration (`ingest_report`, `ingest_packet_report`) | `backend/app/services/pipeline.py` |
+| LoRa 20-byte packet codec | `backend/app/services/packet_codec.py` |
+| Simulation & demo scenarios | `backend/app/demo.py`, `simulations/` |
+| Responder dashboard | `frontend/src/App.jsx`, `frontend/src/MapView.jsx` |
+
+## Subsystem Interfaces & Data Flow
+
+### Dual-path ingestion into `_upsert_and_score`
+
+1. **Free-text & voice path (`pipeline.ingest_report`)**:
+   - Voice uploads (`/reports/voice`) are transcribed via `get_stt().transcribe(...)` (`Transcript(text, english, language)`), skipping text translation when `english_text` is already available.
+   - Text/SMS/LoRa text reports (`/reports`) pass through `get_translator().to_english(...)`, then `extraction.extract(...)` produces `Extracted(incident_type, people, life, urgency, isolation)` and `get_embedder().embed(...)` generates a 256-dim unit vector.
+2. **Binary telemetry path (`pipeline.ingest_packet_report`)**:
+   - Base64-encoded 20-byte frames (`/reports/packet`) are CRC-16-CCITT verified and unpacked by `packet_codec.packet_from_base64_sms(...)` into a `PacketReport`.
+   - The `L`/`U`/`A` header flags map directly to structured factors (`L`: `1.0`/`0.0`, `U`: `0.95`/`0.2`, `A`: `1.0`/`0.1`) alongside a synthesized summary string for cluster embedding.
+3. **Cluster upsert & scoring (`pipeline._upsert_and_score`)**:
+   - Queries open/dispatched incidents (`status != "resolved"`) and checks `dedup.find_matching_incident(...)`.
+   - On merge: updates the cluster embedding via running mean (`dedup.update_centroid`), increments `report_count`, takes `max(people_estimate, people)`, backfills missing coordinates, escalates `incident_type` monotonically according to `TYPE_PRIORITY`, and takes the maximum across reports for `f_life`, `f_urgency`, and `f_isolation`.
+   - Recomputes `f_people` (`PEOPLE_CAP = 50`), `f_verification` (`VERIFICATION_CAP = 4`), `score`, and `tier`, preserving any existing `override_tier` so human decisions are never overwritten.
+
+### Runtime-checkable adapter protocols
+
+| Interface | Default (offline) | Optional ML / Voice backend | Factory |
+|---|---|---|---|
+| `SpeechToText` | `NoSTT` (raises 501 on voice upload) | `WhisperSTT` (`STT_BACKEND=whisper`) | `get_stt()` |
+| `Translator` | `PassthroughTranslator` | `IndicTrans2Translator` (`TRANSLATOR=indictrans2`, roadmap) | `get_translator()` |
+| `Embedder` | `HashingEmbedder` (256-dim word + char trigram) | `SBertEmbedder` (`EMBEDDER=sbert`) | `get_embedder()` |
+
+## Severity Scoring & Escalation Rules
+
+`scoring.compute_score` evaluates `S(c) = round(100 * clamp(0.40*L + 0.20*U + 0.15*P + 0.15*V + 0.10*A, 0, 1), 1)`:
+
+| Factor | Source | Saturation / Normalization |
+|---|---|---|
+| `L` (Life threat, `0.40`) | `max(f_life)` across cluster | `[0.0, 1.0]` from `LIFE_PATTERNS` or packet `flag_life` |
+| `U` (Urgency, `0.20`) | `max(f_urgency)` across cluster | `[0.0, 1.0]` from `URGENCY_PATTERNS` or packet `flag_urgency` |
+| `P` (People affected, `0.15`) | `people_factor(people_estimate)` | `min(1.0, log1p(n) / log1p(50))` |
+| `V` (Verification, `0.15`) | `verification_factor(report_count)` | `min(1.0, (count - 1) / 3)` (`0.0` on first report, `1.0` at 4+) |
+| `A` (Isolation, `0.10`) | `max(f_isolation)` across cluster | `[0.0, 1.0]` from `ISOLATION_PATTERNS` or packet `flag_isolation` |
+
+`scoring.tier_for` maps scores to `LOW` (`< 30`), `MEDIUM` (`>= 30`), `HIGH` (`>= 60`), or `CRITICAL` (`>= 80`), then applies two non-lowering rules explained via `escalation_reason`:
+- **Rule 1**: `life > 0.8` always escalates to `CRITICAL`.
+- **Rule 2**: `isolation >= 0.8` combined with `urgency >= 0.7` or `life >= 0.5` escalates to at least `HIGH`.
 
 ## Design decisions
 

@@ -8,7 +8,9 @@ without changing the interface.
 import re
 from dataclasses import dataclass
 
-NUMBER_WORDS = {
+from ..schemas import IncidentType
+
+NUMBER_WORDS: dict[str, int] = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
     "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15,
     "twenty": 20, "thirty": 30, "fifty": 50, "hundred": 100,
@@ -40,7 +42,7 @@ ISOLATION_PATTERNS = [
     (r"\b(village|hamlet|island)\b", 0.3),
 ]
 
-TYPE_PATTERNS = [
+TYPE_PATTERNS: list[tuple[IncidentType, str]] = [
     ("rescue", r"\b(trapped|stuck|stranded|rooftop|roof|drown\w*|missing|rescue)\b"),
     ("medical", r"\b(injur\w*|bleeding|unconscious|sick|medical|pregnan\w*|ambulance)\b"),
     ("infrastructure", r"\b(bridge|road|embankment|dam|power line|electric\w*|collaps\w*)\b"),
@@ -56,7 +58,9 @@ _NUM_WORD = re.compile(
 
 @dataclass(frozen=True)
 class Extracted:
-    incident_type: str
+    """Structured severity signals and metadata extracted from English report text."""
+
+    incident_type: IncidentType
     people: int
     life: float
     urgency: float
@@ -91,7 +95,7 @@ def extract_people(text: str) -> int:
     return total
 
 
-def classify_type(text: str) -> str:
+def classify_type(text: str) -> IncidentType:
     """Return the first matching incident category from TYPE_PATTERNS, or 'other'."""
     for name, pat in TYPE_PATTERNS:
         if re.search(pat, text):
@@ -100,6 +104,7 @@ def classify_type(text: str) -> str:
 
 
 def extract(text: str) -> Extracted:
+    """Extract incident type, affected headcount, and normalized L/U/A signals from English text."""
     t = text.lower()
     return Extracted(
         incident_type=classify_type(t),

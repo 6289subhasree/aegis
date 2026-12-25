@@ -7,7 +7,7 @@ download, so the framework runs offline. Set EMBEDDER=sbert to use Sentence-BERT
 import hashlib
 import re
 from functools import lru_cache
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 import numpy as np
 
@@ -18,14 +18,20 @@ _WORD = re.compile(r"[a-z0-9]+")
 _STOP = {"a", "an", "the", "is", "are", "was", "were", "in", "on", "at", "of", "to", "and", "we", "our", "it"}
 
 
+@runtime_checkable
 class Embedder(Protocol):
-    def embed(self, text: str) -> list[float]: ...
+    """Subsystem interface for mapping English text to L2-normalized embedding vectors."""
+
+    def embed(self, text: str) -> list[float]:
+        """Return a dense vector representation of `text`."""
+        ...
 
 
 class HashingEmbedder:
     """Offline L2-normalised hashing embedder using words and padded char trigrams."""
 
     def embed(self, text: str) -> list[float]:
+        """Hash normalized tokens and padded character trigrams into a 256-dim unit vector."""
         vec = np.zeros(DIM, dtype=float)
         words = [w for w in _WORD.findall(text.lower()) if w not in _STOP]
         grams = list(words)
@@ -54,6 +60,7 @@ class SBertEmbedder:
 
 @lru_cache
 def get_embedder() -> Embedder:
+    """Return the configured singleton embedder adapter (`builtin` or `sbert`)."""
     kind = get_settings().embedder
     if kind == "sbert":
         return SBertEmbedder()

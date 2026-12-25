@@ -1,4 +1,8 @@
-"""Report processing pipeline: translate -> extract -> dedup/cluster -> score."""
+"""Report processing pipeline: translate -> extract -> dedup/cluster -> score.
+
+Both free-text/voice reports (`ingest_report`) and structured 20-byte LoRa/SMS telemetry frames
+(`ingest_packet_report`) converge into `_upsert_and_score` to cluster and rank incidents uniformly.
+"""
 
 from datetime import datetime, timezone
 
@@ -6,13 +10,24 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Incident, Report
+from ..schemas import IncidentType, ReportChannel
 from . import dedup, extraction, scoring
 from .embeddings import get_embedder
 from .packet_codec import PacketReport
 from .translate import get_translator
 
+IngestOutcome = tuple[Report, Incident, bool]
+
 LOW_CONFIDENCE_LIFE = 0.0  # reports with no recognised signal at all are flagged for call-back
-TYPE_PRIORITY = {"other": 0, "supplies": 1, "flood": 2, "infrastructure": 3, "collapse": 3, "medical": 4, "rescue": 5}
+TYPE_PRIORITY: dict[IncidentType, int] = {
+    "other": 0,
+    "supplies": 1,
+    "flood": 2,
+    "infrastructure": 3,
+    "collapse": 3,
+    "medical": 4,
+    "rescue": 5,
+}
 
 
 def _upsert_and_score(
@@ -28,7 +43,7 @@ def _upsert_and_score(
     isolation: float,
     lat: float | None,
     lon: float | None,
-) -> tuple[Report, Incident, bool]:
+) -> IngestOutcome:
     """Attach `report` to a matching open incident (or create a new one) and recompute score."""
     open_incidents = list(db.scalars(select(Incident).where(Incident.status != "resolved")))
     match = dedup.find_matching_incident(open_incidents, embedding, lat, lon)
@@ -87,12 +102,12 @@ def _upsert_and_score(
 def ingest_report(
     db: Session,
     text: str,
-    channel: str = "text",
+    channel: ReportChannel = "text",
     language: str | None = None,
     lat: float | None = None,
     lon: float | None = None,
     english_text: str | None = None,
-) -> tuple[Report, Incident, bool]:
+) -> IngestOutcome:
     """Process a text/voice report and return `(report, incident, merged)`."""
     if english_text is not None:
         english, lang = english_text, language or "en"
@@ -128,7 +143,7 @@ def ingest_report(
 def process_report(
     db: Session,
     text: str,
-    channel: str = "text",
+    channel: ReportChannel = "text",
     language: str | None = None,
     lat: float | None = None,
     lon: float | None = None,
@@ -142,7 +157,7 @@ def process_report(
     return report, incident
 
 
-def ingest_packet_report(db: Session, packet: PacketReport) -> tuple[Report, Incident, bool]:
+def ingest_packet_report(db: Session, packet: PacketReport) -> IngestOutcome:
     """Process a verified 20-byte LoRa/SMS packet and return `(report, incident, merged)`."""
     summary_text = (
         f"[{packet.channel.upper()} Node {packet.node_id}] {packet.incident_type.title()}: "

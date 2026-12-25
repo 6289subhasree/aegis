@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Incident, OverrideLog
-from ..schemas import IncidentDetail, IncidentOut, OverrideIn, OverrideLogOut, StatusIn, Tier
+from ..schemas import IncidentDetail, IncidentOut, IncidentStatus, OverrideIn, OverrideLogOut, StatusIn, Tier
 from .serializers import TIER_RANK, effective_tier, incident_detail, incident_out
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
@@ -26,7 +26,7 @@ def _utc_timestamp(dt) -> float:
 @router.get("", response_model=list[IncidentOut])
 def ranked_queue(
     include_resolved: bool = False,
-    status: str | None = Query(default=None, pattern="^(open|dispatched|resolved)$"),
+    status: IncidentStatus | None = None,
     tier: Tier | None = None,
     limit: int = Query(default=100, ge=1, le=500),
     db: Session = Depends(get_db),

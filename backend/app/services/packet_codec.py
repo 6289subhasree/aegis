@@ -23,19 +23,19 @@ import base64
 import struct
 from dataclasses import dataclass
 
-CHANNELS = ["voice", "sms", "app", "lora"]
-CHANNEL_TO_ID = {"voice": 0, "ivr": 0, "sms": 1, "app": 2, "lora": 3}
+CHANNELS: list[str] = ["voice", "sms", "app", "lora"]
+CHANNEL_TO_ID: dict[str, int] = {"voice": 0, "ivr": 0, "sms": 1, "app": 2, "lora": 3}
 
 # 22 Scheduled Indian Languages + English
-LANGUAGES = [
+LANGUAGES: list[str] = [
     "en", "hi", "bn", "te", "mr", "ta", "ur", "gu",
     "kn", "ml", "or", "pa", "as", "mai", "sat", "ks",
     "ne", "kok", "sd", "doi", "mni", "brx", "sa"
 ]
-LANG_TO_ID = {lang: idx for idx, lang in enumerate(LANGUAGES)}
+LANG_TO_ID: dict[str, int] = {lang: idx for idx, lang in enumerate(LANGUAGES)}
 
-INCIDENT_TYPES = ["other", "flood", "collapse", "rescue", "medical", "supplies"]
-TYPE_TO_ID = {t: idx for idx, t in enumerate(INCIDENT_TYPES)}
+INCIDENT_TYPES: list[str] = ["other", "flood", "collapse", "rescue", "medical", "supplies"]
+TYPE_TO_ID: dict[str, int] = {t: idx for idx, t in enumerate(INCIDENT_TYPES)}
 
 
 def crc16_ccitt(data: bytes) -> int:
@@ -53,6 +53,8 @@ def crc16_ccitt(data: bytes) -> int:
 
 @dataclass
 class PacketReport:
+    """In-memory representation of a 20-byte LoRa/SMS emergency telemetry packet."""
+
     version: int = 1
     channel: str = "lora"  # 'voice', 'sms', 'app', 'lora'
     language: str = "bn"
@@ -83,6 +85,7 @@ def _encode_geocell(lat: float, lon: float) -> bytes:
 
 
 def _decode_geocell(b: bytes) -> tuple[float, float]:
+    """Decode a 6-byte big-endian uint24 lat/lon pair back to WGS-84 degrees."""
     lat_raw = struct.unpack(">I", b"\x00" + b[0:3])[0]
     lon_raw = struct.unpack(">I", b"\x00" + b[3:6])[0]
     lat = round((lat_raw / 0xFFFFFF) * 180.0 - 90.0, 5)

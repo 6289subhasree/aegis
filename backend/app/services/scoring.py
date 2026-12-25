@@ -11,8 +11,9 @@ import math
 from dataclasses import dataclass
 
 from ..config import Settings, get_settings
+from ..schemas import Tier
 
-WEIGHTS = {"L": 0.40, "U": 0.20, "P": 0.15, "V": 0.15, "A": 0.10}
+WEIGHTS: dict[str, float] = {"L": 0.40, "U": 0.20, "P": 0.15, "V": 0.15, "A": 0.10}
 LIFE_ESCALATION_THRESHOLD = 0.8
 ISOLATION_ESCALATION = 0.8  # isolation factor at or above this compounds with urgency / life risk
 URGENCY_ESCALATION = 0.7
@@ -20,11 +21,13 @@ LIFE_COMPOUND = 0.5
 PEOPLE_CAP = 50  # people count at which the P factor saturates at 1.0
 VERIFICATION_CAP = 4  # independent reports at which V saturates at 1.0
 
-TIER_ORDER = ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+TIER_ORDER: tuple[Tier, ...] = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
 
 
 @dataclass(frozen=True)
 class Factors:
+    """Normalized [0, 1] severity inputs used by the scoring formula."""
+
     life: float = 0.0
     urgency: float = 0.0
     people: float = 0.0
@@ -47,6 +50,7 @@ def verification_factor(report_count: int) -> float:
 
 
 def compute_score(f: Factors) -> float:
+    """Compute the weighted severity score in [0.0, 100.0], rounded to 1 decimal place."""
     raw = (
         WEIGHTS["L"] * f.life
         + WEIGHTS["U"] * f.urgency
@@ -57,7 +61,7 @@ def compute_score(f: Factors) -> float:
     return round(100.0 * max(0.0, min(1.0, raw)), 1)
 
 
-def band_tier(score: float, settings: Settings | None = None) -> str:
+def band_tier(score: float, settings: Settings | None = None) -> Tier:
     """Tier from the score alone, before any escalation rule."""
     s = settings or get_settings()
     if score >= s.tier_critical:
@@ -75,7 +79,7 @@ def tier_for(
     settings: Settings | None = None,
     urgency: float = 0.0,
     isolation: float = 0.0,
-) -> str:
+) -> Tier:
     """Score band plus two explicit, explainable escalation rules.
 
     Rule 1: threat to life above 0.8 is always CRITICAL.
@@ -95,7 +99,7 @@ def tier_for(
     return tier
 
 
-def escalation_reason(f: Factors, score: float, tier: str, settings: Settings | None = None) -> str | None:
+def escalation_reason(f: Factors, score: float, tier: Tier, settings: Settings | None = None) -> str | None:
     """Plain-language reason when a rule, not the score band, set the tier."""
     if tier == band_tier(score, settings):
         return None
@@ -104,6 +108,7 @@ def escalation_reason(f: Factors, score: float, tier: str, settings: Settings | 
     return "Escalated to HIGH by rule: isolated community with an urgent or life-threatening situation."
 
 
-def score_incident(f: Factors, settings: Settings | None = None) -> tuple[float, str]:
+def score_incident(f: Factors, settings: Settings | None = None) -> tuple[float, Tier]:
+    """Compute both numeric severity score and rule-adjusted tier for an incident."""
     score = compute_score(f)
     return score, tier_for(score, f.life, settings, urgency=f.urgency, isolation=f.isolation)

@@ -7,23 +7,32 @@ For speech that is not English, Whisper runs twice: once to transcribe in the or
 import io
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from ..config import get_settings
 
 
 @dataclass(frozen=True)
 class Transcript:
+    """Result of transcribing and optionally translating a citizen voice recording."""
+
     text: str  # in the spoken language
     english: str  # English version (same as text when the speech was English)
     language: str  # detected or hinted language code, e.g. "hi", "en"
 
 
+@runtime_checkable
 class SpeechToText(Protocol):
-    def transcribe(self, audio: bytes, language: str | None = None) -> Transcript: ...
+    """Subsystem interface for offline or model-backed speech transcription."""
+
+    def transcribe(self, audio: bytes, language: str | None = None) -> Transcript:
+        """Transcribe `audio` bytes, returning original and English text."""
+        ...
 
 
 class NoSTT:
+    """Placeholder STT adapter used when voice transcription is not enabled."""
+
     def transcribe(self, audio: bytes, language: str | None = None) -> Transcript:
         raise RuntimeError(
             "Voice reports need STT_BACKEND=whisper. Install with: pip install -r requirements-voice.txt"
@@ -63,4 +72,5 @@ class WhisperSTT:  # pragma: no cover - needs a model download
 
 @lru_cache
 def get_stt() -> SpeechToText:
+    """Return the configured singleton speech-to-text adapter (`none` or `whisper`)."""
     return WhisperSTT() if get_settings().stt_backend == "whisper" else NoSTT()
