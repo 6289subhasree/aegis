@@ -1,3 +1,6 @@
+"""FastAPI application entrypoint, middleware setup, and health endpoints."""
+
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
@@ -11,7 +14,8 @@ from .db import get_db, init_db
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Initialize database schema on application startup."""
     init_db()
     yield
 
@@ -36,11 +40,13 @@ app.include_router(demo.router)
 
 
 @app.get("/health", tags=["meta"])
-def health():
+def health() -> dict[str, str]:
+    """Lightweight liveness probe confirming the API process is running."""
     return {"status": "ok"}
 
 
 @app.get("/health/ready", tags=["meta"])
-def health_ready(db: Session = Depends(get_db)):
+def health_ready(db: Session = Depends(get_db)) -> dict[str, str]:
+    """Readiness probe verifying database connectivity."""
     db.execute(text("SELECT 1"))
     return {"status": "ready"}

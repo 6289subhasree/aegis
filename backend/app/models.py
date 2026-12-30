@@ -1,3 +1,5 @@
+"""SQLAlchemy ORM models for incidents, citizen reports, and override audit logs."""
+
 from datetime import datetime, timezone
 
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
@@ -7,6 +9,7 @@ from .db import Base
 
 
 def utcnow() -> datetime:
+    """Return the current timezone-aware UTC timestamp."""
     return datetime.now(timezone.utc)
 
 
