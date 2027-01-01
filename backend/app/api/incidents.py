@@ -1,4 +1,6 @@
-from datetime import timezone
+"""Ranked incident queue, detail, status transition, and override audit endpoints."""
+
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -19,7 +21,7 @@ def _get(db: Session, incident_id: int) -> Incident:
     return inc
 
 
-def _utc_timestamp(dt) -> float:
+def _utc_timestamp(dt: datetime) -> float:
     return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()
 
 
@@ -30,7 +32,7 @@ def ranked_queue(
     tier: Tier | None = None,
     limit: int = Query(default=100, ge=1, le=500),
     db: Session = Depends(get_db),
-):
+) -> list[IncidentOut]:
     """The prioritised queue: severity first, then score, then most recent. Not arrival order."""
     stmt = select(Incident)
     if status is not None:
@@ -52,7 +54,7 @@ def list_overrides(
     incident_id: int | None = None,
     limit: int = Query(default=100, ge=1, le=500),
     db: Session = Depends(get_db),
-):
+) -> list[OverrideLogOut]:
     """Return logged responder overrides for audit and weight recalibration."""
     stmt = select(OverrideLog).order_by(OverrideLog.created_at.desc(), OverrideLog.id.desc())
     if incident_id is not None:
@@ -61,13 +63,13 @@ def list_overrides(
 
 
 @router.get("/{incident_id}", response_model=IncidentDetail)
-def get_incident(incident_id: int, db: Session = Depends(get_db)):
+def get_incident(incident_id: int, db: Session = Depends(get_db)) -> IncidentDetail:
     """Return full incident detail including factor breakdown and linked reports."""
     return incident_detail(_get(db, incident_id))
 
 
 @router.post("/{incident_id}/override", response_model=IncidentOut)
-def override_tier(incident_id: int, body: OverrideIn, db: Session = Depends(get_db)):
+def override_tier(incident_id: int, body: OverrideIn, db: Session = Depends(get_db)) -> IncidentOut:
     """Human in the loop: an authorised responder re-ranks an incident. Logged for recalibration."""
     inc = _get(db, incident_id)
     db.add(
@@ -86,7 +88,7 @@ def override_tier(incident_id: int, body: OverrideIn, db: Session = Depends(get_
 
 
 @router.delete("/{incident_id}/override", response_model=IncidentOut)
-def clear_override(incident_id: int, db: Session = Depends(get_db)):
+def clear_override(incident_id: int, db: Session = Depends(get_db)) -> IncidentOut:
     """Remove a manual responder override so the AI tier takes effect again."""
     inc = _get(db, incident_id)
     inc.override_tier = None
@@ -97,7 +99,7 @@ def clear_override(incident_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{incident_id}/status", response_model=IncidentOut)
-def set_status(incident_id: int, body: StatusIn, db: Session = Depends(get_db)):
+def set_status(incident_id: int, body: StatusIn, db: Session = Depends(get_db)) -> IncidentOut:
     """Update the workflow status of an incident (e.g. open, dispatched, resolved)."""
     inc = _get(db, incident_id)
     inc.status = body.status

@@ -16,7 +16,7 @@ MAX_AUDIO_BYTES = 10 * 1024 * 1024
 
 
 @router.post("", response_model=IngestResult, status_code=201)
-def submit_report(payload: ReportIn, db: Session = Depends(get_db)):
+def submit_report(payload: ReportIn, db: Session = Depends(get_db)) -> IngestResult:
     """Submit a text/SMS/LoRa report. It is translated, clustered, scored and ranked."""
     report, incident, merged = ingest_report(
         db, payload.text, payload.channel, payload.language, payload.lat, payload.lon
@@ -29,7 +29,7 @@ def submit_report(payload: ReportIn, db: Session = Depends(get_db)):
 
 
 @router.post("/packet", response_model=IngestResult, status_code=201)
-def submit_packet(payload: PacketIn, db: Session = Depends(get_db)):
+def submit_packet(payload: PacketIn, db: Session = Depends(get_db)) -> IngestResult:
     """Ingest a 28-character Base64 encoded 20-byte LoRa/SMS packet.
 
     Gateway verifies CRC-16, parses flags and geolocation, and feeds pipeline.
@@ -54,7 +54,7 @@ async def submit_voice_report(
     lon: float | None = Form(default=None, ge=-180, le=180),
     language: str | None = Form(default=None, max_length=8),
     db: Session = Depends(get_db),
-):
+) -> VoiceIngestResult:
     """Submit a voice report. Speech is transcribed locally by Whisper (STT_BACKEND=whisper),
     translated to English if needed, then processed like any other report.
 

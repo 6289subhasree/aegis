@@ -7,6 +7,8 @@ are illustrative coordinates in a coastal river-delta area; no real villages are
 Nothing here is real disaster data.
 """
 
+from typing import Any
+
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
@@ -54,7 +56,7 @@ PACKET_SCENARIO: list[PacketReport] = [
 ]
 
 
-def load_packet_scenario(db: Session) -> dict:
+def load_packet_scenario(db: Session) -> dict[str, Any]:
     """Execute the 6-packet demo described on Poster Section 06.
 
     Six packets arrive in bad order; the two life-threat packets (5th and 6th to arrive)
@@ -89,7 +91,8 @@ SCENARIO: list[dict] = [
 ]
 
 
-def load_scenario(db: Session) -> dict:
+def load_scenario(db: Session) -> dict[str, int]:
+    """Ingest the 10-report illustrative flood scenario in bad arrival order."""
     created_incidents: set[int] = set()
     for item in SCENARIO:
         _, incident = process_report(db, item["text"], "text", "en", item["lat"], item["lon"])
@@ -97,7 +100,7 @@ def load_scenario(db: Session) -> dict:
     return {"reports": len(SCENARIO), "incidents": len(created_incidents)}
 
 
-def load_poster_tier_scenario(db: Session) -> dict:
+def load_poster_tier_scenario(db: Session) -> dict[str, Any]:
     """Load the exact 4-tier calibration benchmark from Poster Section 02.
 
     Yields the exact scores:
@@ -232,6 +235,7 @@ def load_poster_tier_scenario(db: Session) -> dict:
 
 
 def reset_all(db: Session) -> None:
+    """Delete all override logs, citizen reports, and incidents."""
     db.execute(delete(OverrideLog))
     db.execute(delete(Report))
     db.execute(delete(Incident))
